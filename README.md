@@ -21,3 +21,5 @@ The database creates a `users` object store with an auto-incrementing `id` and a
 Use a modern browser with IndexedDB and Web Crypto enabled. If browser security settings block password hashing, run the site from `localhost` or HTTPS.
 
 This is a local prototype, not a production authentication service: data is not shared across devices, and there is no server-side authorization or account recovery. Do not use it to protect real business or sensitive data. A production ERP needs a server-backed database and authentication service.
+
+<!-- JS branch placeholder -->
