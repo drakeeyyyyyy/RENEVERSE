@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f6f7f5">
+    <title>Dashboard | Hope ERP</title>
+    <link rel="stylesheet" href="hope-app.css">
+    <script src="hope-auth.js" defer></script>
+    <script src="hope-app.js" defer></script>
+  </head>
+  <body>
+    <svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"></rect><rect x="14" y="3" width="7" height="7" rx="1.5"></rect><rect x="3" y="14" width="7" height="7" rx="1.5"></rect><rect x="14" y="14" width="7" height="7" rx="1.5"></rect></symbol>
+      <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"></path></symbol>
+      <symbol id="i-bag" viewBox="0 0 24 24"><path d="M5 8h14l1 13H4L5 8Z"></path><path d="M9 8V6a3 3 0 0 1 6 0v2"></path><path d="M9 12v1m6-1v1"></path></symbol>
+      <symbol id="i-box" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5 9-5Z"></path><path d="m3 8 9 5 9-5m-18 0v9l9 5 9-5V8m-9 5v9"></path></symbol>
+      <symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 3v18h18"></path><path d="m19 9-5 5-4-4-5 5"></path></symbol>
+      <symbol id="i-bell" viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9m-8 12a2 2 0 0 0 4 0"></path></symbol>
+      <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"></circle><path d="M5 21a7 7 0 0 1 14 0"></path></symbol>
+      <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"></circle><path d="m19.4 15 .1.1 1.4 1.1-1.4 2.4-1.7-.7a8 8 0 0 1-1.8 1l-.3 1.8h-2.8l-.3-1.8a8 8 0 0 1-1.8-1l-1.7.7-1.4-2.4 1.4-1.1a7 7 0 0 1 0-2l-1.4-1.1 1.4-2.4 1.7.7a8 8 0 0 1 1.8-1l.3-1.8h2.8l.3 1.8a8 8 0 0 1 1.8 1l1.7-.7 1.4 2.4-1.4 1.1a7 7 0 0 1 0 2Z" transform="translate(-1 -1)"></path></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.8"></circle><path d="m16 16 5 5"></path></symbol>
+      <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"></path></symbol>
+      <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"></path></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14m-7-7h14"></path></symbol>
+      <symbol id="i-arrow-up" viewBox="0 0 24 24"><path d="m7 14 5-5 5 5M12 9v12"></path><path d="M5 3h14"></path></symbol>
+      <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4m4-5 5 5 5-5m-5 5V3"></path></symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path d="m18 6-12 12M6 6l12 12"></path></symbol>
+      <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"></path></symbol>
+      <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"></circle><circle cx="12" cy="12" r="1"></circle><circle cx="19" cy="12" r="1"></circle></symbol>
+    </svg>
+
+    <div class="app-frame">
+      <aside class="sidebar" id="sidebar" aria-label="Main navigation">
+        <a class="brand" href="#dashboard" aria-label="Hope ERP dashboard">
+          <span class="brand-mark">h</span><span class="brand-name">hope<span>erp</span></span>
+        </a>
+        <div class="workspace-switcher"><span class="workspace-symbol">H</span><span class="workspace-copy"><strong>Hope workspace</strong><small>Business operations</small></span><span class="switch-chevron">⌄</span></div>
+        <nav class="primary-nav" aria-label="Workspace">
+          <span class="nav-caption">WORKSPACE</span>
+          <a class="nav-link" href="#dashboard" data-page-link="dashboard"><svg><use href="#i-grid"></use></svg><span>Overview</span></a>
+          <a class="nav-link" href="#customers" data-page-link="customers"><svg><use href="#i-users"></use></svg><span>Customers</span><span class="nav-count">24</span></a>
+          <a class="nav-link" href="#orders" data-page-link="orders"><svg><use href="#i-bag"></use></svg><span>Orders</span><span class="nav-count nav-count--accent">6</span></a>
+          <a class="nav-link" href="#inventory" data-page-link="inventory"><svg><use href="#i-box"></use></svg><span>Inventory</span></a>
+          <a class="nav-link" href="#reports" data-page-link="reports"><svg><use href="#i-chart"></use></svg><span>Reports</span></a>
+          <span class="nav-caption nav-caption--spaced">PREFERENCES</span>
+          <a class="nav-link" href="#notifications" data-page-link="notifications"><svg><use href="#i-bell"></use></svg><span>Notifications</span><span class="unread-dot" aria-label="Unread notifications"></span></a>
+          <a class="nav-link" href="#profile" data-page-link="profile"><svg><use href="#i-user"></use></svg><span>My profile</span></a>
+          <a class="nav-link" href="#settings" data-page-link="settings"><svg><use href="#i-settings"></use></svg><span>Settings</span></a>
+        </nav>
+        <div class="sidebar-bottom">
+          <div class="help-card"><span class="help-icon">?</span><strong>Need a hand?</strong><p>Our team is here to help you keep things moving.</p><a href="mailto:support@hope.example">Contact support <span>↗</span></a></div>
+          <button class="sidebar-user" type="button" data-action="user-menu" aria-expanded="false" aria-controls="profile-menu">
+            <span class="avatar avatar--sidebar" data-user-initials>U</span>
+            <span class="sidebar-user-copy"><strong data-user-name>User</strong><small data-user-email>Workspace member</small></span>
+            <svg class="sidebar-user-more"><use href="#i-more"></use></svg>
+          </button>
+        </div>
+      </aside>
+      <button class="sidebar-backdrop" type="button" aria-label="Close navigation" data-action="close-mobile-nav"></button>
+
+      <main class="main-area">
+        <header class="topbar">
+          <div class="topbar-leading">
+            <button class="icon-button menu-button" type="button" aria-label="Open navigation" data-action="toggle-mobile-nav"><svg><use href="#i-menu"></use></svg></button>
+            <button class="icon-button collapse-button" type="button" aria-label="Collapse sidebar" aria-expanded="true" aria-controls="sidebar" data-action="toggle-sidebar"><svg><use href="#i-menu"></use></svg></button>
+            <div class="breadcrumbs"><span>Workspace</span><svg><use href="#i-chevron"></use></svg><strong id="topbar-title">Overview</strong></div>
+          </div>
+          <div class="topbar-actions">
+            <div class="global-search"><button class="global-search-trigger" type="button" aria-label="Search current page" data-action="focus-search"><svg><use href="#i-search"></use></svg></button><input id="global-search" type="search" placeholder="Search this page..." aria-label="Search current page"><kbd>⌘ K</kbd></div>
+            <button class="icon-button notification-button" type="button" aria-label="View notifications" data-action="go-notifications"><svg><use href="#i-bell"></use></svg><i></i></button>
+            <div class="topbar-divider"></div>
+            <button class="topbar-profile" type="button" data-action="toggle-profile-menu" aria-expanded="false" aria-controls="profile-menu">
+              <span class="avatar" data-user-initials>U</span><span class="topbar-profile-copy"><strong data-user-name>User</strong><small>Workspace member</small></span><span class="switch-chevron">⌄</span>
+            </button>
+            <div class="profile-menu" id="profile-menu" hidden><a href="#profile" data-page-link="profile">My profile</a><a href="#settings" data-page-link="settings">Settings</a><button type="button" data-action="logout">Sign out</button></div>
+          </div>
+        </header>
+        <div class="page-host" id="page-host" tabindex="-1"></div>
+        <footer class="app-footer"><span>Hope ERP <i></i> Business operations, made clearer.</span><span>Prototype workspace · Sample data</span></footer>
+      </main>
+    </div>
+
+    <dialog class="app-dialog" id="action-dialog" aria-labelledby="dialog-title">
+      <form method="dialog" class="dialog-dismiss"><button type="submit" aria-label="Close dialog"><svg><use href="#i-close"></use></svg></button></form>
+      <div id="dialog-content"></div>
+    </dialog>
+    <div class="toast-region" id="toast-region" role="status" aria-live="polite"></div>
+  </body>
+</html>
