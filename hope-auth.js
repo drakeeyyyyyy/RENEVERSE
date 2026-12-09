@@ -55,10 +55,6 @@ function validateName() {
   createName.setCustomValidity(createName.value.trim() ? "" : "Enter your full name.");
 }
 
-createName.addEventListener("input", validateName);
-createPassword.addEventListener("input", validatePasswordMatch);
-confirmPassword.addEventListener("input", validatePasswordMatch);
-
 function openDatabase() {
   if (!("indexedDB" in window)) {
     return Promise.reject(new Error("This browser does not support local account storage."));
@@ -184,6 +180,43 @@ async function hashPassword(password, salt) {
   return bytesToHex(new Uint8Array(hash));
 }
 
+async function changePassword(email, currentPassword, newPassword) {
+  const user = await readUserByEmail(email.trim().toLowerCase());
+  if (!user || await hashPassword(currentPassword, hexToBytes(user.salt)) !== user.passwordHash) {
+    throw new Error("The current password is incorrect.");
+  }
+  if (!window.crypto || !window.crypto.getRandomValues) {
+    throw new Error("Secure password hashing is unavailable. Use a modern browser over HTTPS or localhost.");
+  }
+
+  const salt = window.crypto.getRandomValues(new Uint8Array(16));
+  const updatedUser = {
+    ...user,
+    salt: bytesToHex(salt),
+    passwordHash: await hashPassword(newPassword, salt)
+  };
+  const database = await openDatabase();
+
+  return new Promise((resolve, reject) => {
+    const transaction = database.transaction("users", "readwrite");
+    transaction.objectStore("users").put(updatedUser);
+    transaction.oncomplete = () => {
+      database.close();
+      resolve();
+    };
+    transaction.onerror = () => {
+      database.close();
+      reject(transaction.error || new Error("Could not update the account password."));
+    };
+    transaction.onabort = () => {
+      database.close();
+      reject(transaction.error || new Error("Could not update the account password."));
+    };
+  });
+}
+
+window.HopeERPAuth = Object.freeze({ changePassword });
+
 function setStatus(element, message, isError) {
   element.textContent = message;
   element.classList.toggle("form-status--error", isError);
@@ -195,72 +228,79 @@ function setSubmitting(form, isSubmitting) {
   button.setAttribute("aria-busy", String(isSubmitting));
 }
 
-loginForm.addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const status = document.querySelector("#login-status");
-  const email = loginForm.elements.email.value.trim().toLowerCase();
-  const password = loginForm.elements.password.value;
+if (loginForm && createForm && createName && createPassword && confirmPassword) {
+  createName.addEventListener("input", validateName);
+  createPassword.addEventListener("input", validatePasswordMatch);
+  confirmPassword.addEventListener("input", validatePasswordMatch);
 
-  setSubmitting(loginForm, true);
-  setStatus(status, "Signing in…", false);
+  loginForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const status = document.querySelector("#login-status");
+    const email = loginForm.elements.email.value.trim().toLowerCase();
+    const password = loginForm.elements.password.value;
 
-  try {
-    const user = await readUserByEmail(email);
-    if (!user || await hashPassword(password, hexToBytes(user.salt)) !== user.passwordHash) {
-      throw new Error("The email or password is incorrect.");
+    setSubmitting(loginForm, true);
+    setStatus(status, "Signing in…", false);
+
+    try {
+      const user = await readUserByEmail(email);
+      if (!user || await hashPassword(password, hexToBytes(user.salt)) !== user.passwordHash) {
+        throw new Error("The email or password is incorrect.");
+      }
+
+      setStatus(status, `Signed in successfully. Welcome, ${user.name}.`, false);
+      window.sessionStorage.setItem("hopeERPUser", JSON.stringify({
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        createdAt: user.createdAt
+      }));
+      loginForm.elements.password.value = "";
+      window.location.assign("app.html");
+    } catch (error) {
+      setStatus(status, error.message || "Sign-in failed. Please try again.", true);
+    } finally {
+      setSubmitting(loginForm, false);
     }
+  });
 
-    setStatus(status, `Signed in successfully. Welcome, ${user.name}.`, false);
-    window.sessionStorage.setItem("hopeERPUser", JSON.stringify({
-      id: user.id,
-      name: user.name,
-      email: user.email
-    }));
-    loginForm.elements.password.value = "";
-    window.location.assign("app.html");
-  } catch (error) {
-    setStatus(status, error.message || "Sign-in failed. Please try again.", true);
-  } finally {
-    setSubmitting(loginForm, false);
-  }
-});
+  createForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    validateName();
+    validatePasswordMatch();
+    if (!createForm.reportValidity()) return;
 
-createForm.addEventListener("submit", async (event) => {
-  event.preventDefault();
-  validateName();
-  validatePasswordMatch();
-  if (!createForm.reportValidity()) return;
+    const status = document.querySelector("#create-status");
+    const name = createName.value.trim();
+    const email = createForm.elements.email.value.trim().toLowerCase();
+    const password = createPassword.value;
 
-  const status = document.querySelector("#create-status");
-  const name = createName.value.trim();
-  const email = createForm.elements.email.value.trim().toLowerCase();
-  const password = createPassword.value;
+    setSubmitting(createForm, true);
+    setStatus(status, "Creating your account…", false);
 
-  setSubmitting(createForm, true);
-  setStatus(status, "Creating your account…", false);
+    try {
+      if (!window.crypto || !window.crypto.getRandomValues) {
+        throw new Error("Secure password hashing is unavailable. Use a modern browser over HTTPS or localhost.");
+      }
+      const salt = window.crypto.getRandomValues(new Uint8Array(16));
+      const passwordHash = await hashPassword(password, salt);
+      await addUser({
+        name,
+        email,
+        salt: bytesToHex(salt),
+        passwordHash,
+        createdAt: new Date().toISOString()
+      });
 
-  try {
-    if (!window.crypto || !window.crypto.getRandomValues) {
-      throw new Error("Secure password hashing is unavailable. Use a modern browser over HTTPS or localhost.");
+      createForm.reset();
+      setStatus(status, "Your account was created. You can now sign in.", false);
+      window.setTimeout(() => showPanel("login", true), 900);
+    } catch (error) {
+      setStatus(status, error.message || "Account creation failed. Please try again.", true);
+    } finally {
+      setSubmitting(createForm, false);
     }
-    const salt = window.crypto.getRandomValues(new Uint8Array(16));
-    const passwordHash = await hashPassword(password, salt);
-    await addUser({
-      name,
-      email,
-      salt: bytesToHex(salt),
-      passwordHash,
-      createdAt: new Date().toISOString()
-    });
+  });
 
-    createForm.reset();
-    setStatus(status, "Your account was created. You can now sign in.", false);
-    window.setTimeout(() => showPanel("login", true), 900);
-  } catch (error) {
-    setStatus(status, error.message || "Account creation failed. Please try again.", true);
-  } finally {
-    setSubmitting(createForm, false);
-  }
-});
-
-showPanel(window.location.hash === "#create" ? "create" : "login", false);
+  showPanel(window.location.hash === "#create" ? "create" : "login", false);
+}
