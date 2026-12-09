@@ -6,6 +6,7 @@
     <meta name="theme-color" content="#f6f7f5">
     <title>Dashboard | Hope ERP</title>
     <link rel="stylesheet" href="hope-app.css">
+    <script src="hope-auth.js" defer></script>
     <script src="hope-app.js" defer></script>
   </head>
   <body>
@@ -50,7 +51,7 @@
         </nav>
         <div class="sidebar-bottom">
           <div class="help-card"><span class="help-icon">?</span><strong>Need a hand?</strong><p>Our team is here to help you keep things moving.</p><a href="mailto:support@hope.example">Contact support <span>↗</span></a></div>
-          <button class="sidebar-user" type="button" data-action="user-menu">
+          <button class="sidebar-user" type="button" data-action="user-menu" aria-expanded="false" aria-controls="profile-menu">
             <span class="avatar avatar--sidebar" data-user-initials>U</span>
             <span class="sidebar-user-copy"><strong data-user-name>User</strong><small data-user-email>Workspace member</small></span>
             <svg class="sidebar-user-more"><use href="#i-more"></use></svg>
@@ -63,14 +64,14 @@
         <header class="topbar">
           <div class="topbar-leading">
             <button class="icon-button menu-button" type="button" aria-label="Open navigation" data-action="toggle-mobile-nav"><svg><use href="#i-menu"></use></svg></button>
-            <button class="icon-button collapse-button" type="button" aria-label="Collapse sidebar" data-action="toggle-sidebar"><svg><use href="#i-menu"></use></svg></button>
+            <button class="icon-button collapse-button" type="button" aria-label="Collapse sidebar" aria-expanded="true" aria-controls="sidebar" data-action="toggle-sidebar"><svg><use href="#i-menu"></use></svg></button>
             <div class="breadcrumbs"><span>Workspace</span><svg><use href="#i-chevron"></use></svg><strong id="topbar-title">Overview</strong></div>
           </div>
           <div class="topbar-actions">
-            <label class="global-search"><svg><use href="#i-search"></use></svg><input id="global-search" type="search" placeholder="Search this page..." aria-label="Search current page"><kbd>⌘ K</kbd></label>
+            <div class="global-search"><button class="global-search-trigger" type="button" aria-label="Search current page" data-action="focus-search"><svg><use href="#i-search"></use></svg></button><input id="global-search" type="search" placeholder="Search this page..." aria-label="Search current page"><kbd>⌘ K</kbd></div>
             <button class="icon-button notification-button" type="button" aria-label="View notifications" data-action="go-notifications"><svg><use href="#i-bell"></use></svg><i></i></button>
             <div class="topbar-divider"></div>
-            <button class="topbar-profile" type="button" data-action="toggle-profile-menu" aria-expanded="false">
+            <button class="topbar-profile" type="button" data-action="toggle-profile-menu" aria-expanded="false" aria-controls="profile-menu">
               <span class="avatar" data-user-initials>U</span><span class="topbar-profile-copy"><strong data-user-name>User</strong><small>Workspace member</small></span><span class="switch-chevron">⌄</span>
             </button>
             <div class="profile-menu" id="profile-menu" hidden><a href="#profile" data-page-link="profile">My profile</a><a href="#settings" data-page-link="settings">Settings</a><button type="button" data-action="logout">Sign out</button></div>

@@ -82,6 +82,7 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 .breadcrumbs strong { color: var(--ink); font-size: 11px; font-weight: 700; }
 .topbar-actions { gap: 19px; }
 .global-search { display: flex; width: 215px; height: 34px; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 6px; padding: 0 8px; background: #fbfcfb; color: #8c9691; }
+.global-search-trigger { display: inline-grid; flex: 0 0 auto; place-items: center; border: 0; padding: 0; background: transparent; color: inherit; cursor: pointer; }
 .global-search svg { width: 15px; height: 15px; flex: 0 0 auto; }
 .global-search input { width: 100%; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--ink); font-size: 10px; }
 .global-search input::placeholder { color: #a6aeaa; }
@@ -224,6 +225,7 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 .filter-select, .form-control { min-height: 34px; border: 1px solid var(--line); border-radius: 5px; padding: 0 9px; background: white; color: #56625c; font-size: 10px; }
 .filter-select { cursor: pointer; }
 .table-meta { display: flex; justify-content: space-between; padding: 11px 14px; border-top: 1px solid #f0f2ef; color: #949e98; font-size: 9px; }
+.data-table .table-empty td { padding: 22px 14px; color: var(--muted); text-align: center; white-space: normal; }
 .row-action { display: inline-grid; width: 26px; height: 26px; place-items: center; border: 0; border-radius: 4px; background: transparent; color: #87918b; cursor: pointer; }
 .row-action:hover { background: #f2f5f2; color: var(--forest); }
 .row-action svg { width: 15px; height: 15px; }
@@ -271,6 +273,8 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 .field-group textarea { min-height: 76px; resize: vertical; }
 .field-note { color: #99a39d; font-size: 8px; }
 .form-actions { display: flex; justify-content: flex-end; gap: 8px; border-top: 1px solid #eff1ef; padding: 12px 17px; }
+.form-status { grid-column: 1 / -1; margin: 0; color: var(--forest); font-size: 10px; line-height: 1.5; }
+.form-status--error { color: var(--red); }
 .account-details { display: grid; gap: 0; padding: 0 15px; }
 .detail-line { display: flex; justify-content: space-between; gap: 12px; border-bottom: 1px solid #eff1ef; padding: 12px 0; font-size: 9px; }
 .detail-line:last-child { border-bottom: 0; }
@@ -326,6 +330,7 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 .dialog-form .form-actions { margin: 4px -23px -23px; }
 .toast-region { position: fixed; z-index: 60; right: 20px; bottom: 20px; display: grid; gap: 8px; }
 .toast { display: flex; min-width: 245px; max-width: min(360px, calc(100vw - 40px)); align-items: center; gap: 9px; border: 1px solid #dce8de; border-radius: 7px; padding: 11px 13px; background: white; box-shadow: var(--shadow); color: #43544a; font-size: 10px; animation: toast-in .18s ease-out; }
+.toast--error { border-color: #efcfcb; color: var(--red); }
 .toast-mark { display: grid; width: 19px; height: 19px; flex: 0 0 auto; place-items: center; border-radius: 50%; background: #e8f2e8; color: var(--forest); }
 .toast-mark svg { width: 12px; height: 12px; }
 @keyframes toast-in { from { opacity: 0; transform: translateY(7px); } to { opacity: 1; transform: translateY(0); } }
@@ -372,6 +377,9 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
   .global-search { width: 34px; height: 33px; justify-content: center; border-color: transparent; padding: 0; background: transparent; }
   .global-search input, .global-search kbd { display: none; }
   .global-search svg { color: #65716c; }
+  .search-open .global-search { position: absolute; right: 12px; left: 54px; z-index: 20; width: auto; justify-content: flex-start; border-color: var(--line); padding: 0 8px; background: white; box-shadow: var(--shadow); }
+  .search-open .global-search input { display: block; }
+  .search-open .global-search kbd { display: inline-block; }
   .topbar-divider, .topbar-profile-copy, .topbar-profile .switch-chevron { display: none; }
   .topbar-profile { margin-left: 2px; }
   .page-host { padding: 21px 13px 26px; }
