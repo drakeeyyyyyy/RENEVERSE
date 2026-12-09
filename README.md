@@ -13,7 +13,7 @@ The checked-in migration creates user/application support tables: `profiles`, `r
 ## Post-login application
 
 
-After a successful sign-in, browser session data is stored in `sessionStorage` and the user navigates to `app.html`. The application includes Overview, Customers, Orders, Inventory, Reports, Notifications, My profile, and Settings. Use the sidebar or the profile menu to navigate; signing out clears the session and returns to `index.html#login`. Direct visits to `app.html` without a session redirect to sign-in.
+After a successful sign-in, browser session data is stored in `sessionStorage` and the user navigates to `app.html`. The app route verifies the user with Supabase; the cached identity is not treated as an authentication credential. The application includes Overview, Customers, Orders, Inventory, Reports, Notifications, My profile, and Settings. Use the sidebar or the profile menu to navigate; signing out clears the local Supabase session and returns to `index.html#login`. Direct visits to `app.html` without a valid session redirect to sign-in.
 
 
 Until all client views are wired to live Supabase queries, `hope-app.js` provides shared page shell interactions and sample operational records in browser storage for the signed-in session. Replace local sample-data handlers with live Supabase queries as each view is connected, and never rely on client-side storage alone for authorization or sensitive business data.
@@ -35,3 +35,18 @@ You need:
 ```powershell
 supabase login
 supabase link --project-ref YOUR_PROJECT_REF
+```
+
+3. Review the migration, then apply it to the linked project:
+
+```powershell
+supabase db push
+```
+
+The migration creates the user/application tables, policies, triggers, and seeded roles. It does not create live customer, order, inventory, or report APIs.
+
+4. In Supabase Authentication URL Configuration, set the local site URL and allowed redirect URLs for the static server you use.
+5. In Project Settings → API, copy the project URL and publishable key into `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` in `hope-auth.js`. The publishable key is intended for browser use; never put a `service_role` or other secret key in frontend code.
+6. Serve this folder over localhost (for example, `python -m http.server 8000`) and open `http://localhost:8000/index.html`.
+
+The Supabase JavaScript v2 SDK is loaded by `index.html` and `app.html`; no client package manifest or custom server is needed. The account forms and protected-page session validation use Supabase Auth. Customer, order, inventory, profile, notification, and preference workflows that are labeled as sample/local remain in browser storage and are not synchronized to the database.

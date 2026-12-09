@@ -1,31 +1,211 @@
-const supabase = window.hopeSupabase.getClient();
-const { data: authData, error: authError } = await supabase.auth.getUser();
-if (authError) throw authError;
-const userId = authData.user.id;
+"use strict";
 
+const SUPABASE_URL = "https://YOUR_PROJECT_REF.supabase.co";
+const SUPABASE_PUBLISHABLE_KEY = "YOUR_SUPABASE_PUBLISHABLE_KEY";
+const APP_SESSION_KEY = "hopeERPUser";
 
-const { data: profile, error: profileError } = await supabase
-  .from("profiles")
-  .select("user_id, full_name, department, avatar_url, created_at, updated_at")
-  .eq("user_id", userId)
-  .single();
-if (profileError) throw profileError;
+const loginPanel = document.querySelector("#login-panel");
+const createPanel = document.querySelector("#create-panel");
+const loginForm = document.querySelector("#login-form");
+const createForm = document.querySelector("#create-form");
+const createName = document.querySelector("#create-name");
+const createPassword = document.querySelector("#create-password");
+const confirmPassword = document.querySelector("#confirm-password");
+const loginStatus = document.querySelector("#login-status");
+const createStatus = document.querySelector("#create-status");
 
+let supabaseClient;
 
-const { data: settings, error: settingsError } = await supabase
-  .from("user_settings")
-  .upsert({ user_id: userId, theme: "system", locale: "en", time_zone: "UTC" }, {
-    onConflict: "user_id"
-  })
-  .select()
-  .single();
-if (settingsError) throw settingsError;
+function getClient() {
+  if (supabaseClient) return supabaseClient;
 
+  if (!window.supabase || typeof window.supabase.createClient !== "function") {
+    throw new Error("The Supabase client could not load. Check your connection and reload.");
+  }
+  if (
+    !SUPABASE_URL.startsWith("https://") ||
+    SUPABASE_URL.includes("YOUR_") ||
+    !SUPABASE_PUBLISHABLE_KEY ||
+    SUPABASE_PUBLISHABLE_KEY.includes("YOUR_")
+  ) {
+    throw new Error("Configure the Supabase project URL and publishable key in hope-auth.js.");
+  }
 
-const { data: unread, error: notificationError } = await supabase
-  .from("notifications")
-  .select("notification_id, notification_type, title, body, created_at")
-  .is("read_at", null)
-  .order("created_at", { ascending: false })
-  .limit(50);
-if (notificationError) throw notificationError;
+  supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+  return supabaseClient;
+}
+
+function setStatus(element, message, isError) {
+  if (!element) return;
+  element.textContent = message;
+  element.classList.toggle("form-status--error", isError);
+}
+
+function setSubmitting(form, isSubmitting) {
+  const button = form.querySelector('button[type="submit"]');
+  button.disabled = isSubmitting;
+  button.setAttribute("aria-busy", String(isSubmitting));
+}
+
+function appUser(user) {
+  if (!user || !user.id || !user.email) {
+    throw new Error("The authentication service returned an incomplete user account.");
+  }
+  return {
+    id: user.id,
+    email: user.email,
+    name: user.user_metadata && user.user_metadata.full_name
+      ? user.user_metadata.full_name
+      : user.email.split("@")[0],
+    createdAt: user.created_at || new Date().toISOString()
+  };
+}
+
+function showPanel(panelName, updateLocation) {
+  if (!loginPanel || !createPanel) return;
+  const showCreate = panelName === "create";
+  loginPanel.hidden = showCreate;
+  createPanel.hidden = !showCreate;
+  document.title = showCreate ? "Create account | Hope ERP" : "Sign in | Hope ERP";
+
+  setStatus(loginStatus, "", false);
+  setStatus(createStatus, "", false);
+
+  if (updateLocation) {
+    window.history.replaceState(null, "", showCreate ? "#create" : "#login");
+  }
+
+  (showCreate ? createName : document.querySelector("#login-email")).focus();
+}
+
+function validatePasswordMatch() {
+  confirmPassword.setCustomValidity(
+    confirmPassword.value && confirmPassword.value !== createPassword.value
+      ? "Passwords do not match."
+      : ""
+  );
+}
+
+function validateName() {
+  createName.setCustomValidity(createName.value.trim() ? "" : "Enter your full name.");
+}
+
+async function getCurrentUser() {
+  const { data, error } = await getClient().auth.getUser();
+  if (error) throw error;
+  return data.user ? appUser(data.user) : null;
+}
+
+async function signOut() {
+  try {
+    const { error } = await getClient().auth.signOut({ scope: "local" });
+    if (error) throw error;
+  } finally {
+    window.sessionStorage.removeItem(APP_SESSION_KEY);
+  }
+}
+
+async function changePassword(email, currentPassword, newPassword) {
+  const client = getClient();
+  const { error: signInError } = await client.auth.signInWithPassword({
+    email,
+    password: currentPassword
+  });
+  if (signInError) throw signInError;
+
+  const { error } = await client.auth.updateUser({ password: newPassword });
+  if (error) throw error;
+}
+
+window.hopeSupabase = Object.freeze({ getClient });
+window.HopeERPAuth = Object.freeze({
+  getCurrentUser,
+  signOut,
+  changePassword,
+  appUser,
+  sessionKey: APP_SESSION_KEY
+});
+
+document.querySelectorAll("[data-password-target]").forEach((button) => {
+  button.addEventListener("click", () => {
+    const input = document.getElementById(button.dataset.passwordTarget);
+    const shouldShow = input.type === "password";
+    input.type = shouldShow ? "text" : "password";
+    button.textContent = shouldShow ? "HIDE" : "SHOW";
+    button.setAttribute("aria-label", shouldShow ? "Hide password" : "Show password");
+    button.setAttribute("aria-pressed", String(shouldShow));
+  });
+});
+
+if (loginForm && createForm) {
+  document.querySelectorAll("[data-view]").forEach((button) => {
+    button.addEventListener("click", () => showPanel(button.dataset.view, true));
+  });
+
+  createName.addEventListener("input", validateName);
+  createPassword.addEventListener("input", validatePasswordMatch);
+  confirmPassword.addEventListener("input", validatePasswordMatch);
+
+  loginForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const email = loginForm.elements.email.value.trim().toLowerCase();
+    const password = loginForm.elements.password.value;
+
+    setSubmitting(loginForm, true);
+    setStatus(loginStatus, "Signing in…", false);
+
+    try {
+      const { data, error } = await getClient().auth.signInWithPassword({ email, password });
+      if (error) throw error;
+      appUser(data.user);
+      loginForm.elements.password.value = "";
+      window.location.assign("app.html");
+    } catch (error) {
+      setStatus(loginStatus, error.message || "Sign-in failed. Please try again.", true);
+    } finally {
+      setSubmitting(loginForm, false);
+    }
+  });
+
+  createForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    validateName();
+    validatePasswordMatch();
+    if (!createForm.reportValidity()) return;
+
+    setSubmitting(createForm, true);
+    setStatus(createStatus, "Creating your account…", false);
+
+    try {
+      const { data, error } = await getClient().auth.signUp({
+        email: createForm.elements.email.value.trim().toLowerCase(),
+        password: createPassword.value,
+        options: { data: { full_name: createName.value.trim() } }
+      });
+      if (error) throw error;
+
+      createForm.reset();
+      if (data.session && data.user) {
+        appUser(data.user);
+        window.location.assign("app.html");
+      } else {
+        setStatus(
+          createStatus,
+          "Your account was created. Check your email to confirm it before signing in.",
+          false
+        );
+      }
+    } catch (error) {
+      setStatus(createStatus, error.message || "Account creation failed. Please try again.", true);
+    } finally {
+      setSubmitting(createForm, false);
+    }
+  });
+
+  showPanel(window.location.hash === "#create" ? "create" : "login", false);
+  const authError = new URLSearchParams(window.location.search).get("authError");
+  if (authError) setStatus(loginStatus, authError, true);
+  window.addEventListener("hashchange", () => {
+    showPanel(window.location.hash === "#create" ? "create" : "login", false);
+  });
+}

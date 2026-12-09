@@ -1,25 +1,26 @@
 "use strict";
 
-const SESSION_KEY = "hopeERPUser";
 const PROFILE_KEY = "hopeERPProfile";
 const SETTINGS_KEY = "hopeERPSettings";
 const DATA_KEY = "hopeERPData";
 const NOTIFICATIONS_KEY = "hopeERPNotifications";
 
-let currentUser;
-try {
-  currentUser = JSON.parse(window.sessionStorage.getItem(SESSION_KEY) || "null");
-} catch {
-  currentUser = null;
-}
+window.HopeERPAuth.getCurrentUser().then((user) => {
+  if (!user) throw new Error("Your session has expired. Please sign in again.");
+  window.sessionStorage.setItem(window.HopeERPAuth.sessionKey, JSON.stringify(user));
+  startApplication(user);
+}).catch((error) => {
+  const message = error.message || "Could not verify your session. Please sign in again.";
+  try {
+    window.sessionStorage.removeItem(window.HopeERPAuth.sessionKey);
+  } catch (storageError) {
+    window.location.replace(`index.html?authError=${encodeURIComponent(`${message} ${storageError.message}`)}#login`);
+    return;
+  }
+  window.location.replace(`index.html?authError=${encodeURIComponent(message)}#login`);
+});
 
-if (!currentUser || !currentUser.email) {
-  window.location.replace("index.html#login");
-} else {
-  startApplication();
-}
-
-function startApplication() {
+function startApplication(currentUser) {
   const pageHost = document.querySelector("#page-host");
   const appFrame = document.querySelector(".app-frame");
   const searchInput = document.querySelector("#global-search");
@@ -359,7 +360,7 @@ function startApplication() {
 
   function settingsPage() {
     const toggle = (key, title, description) => `<div class="setting-row"><div class="setting-copy"><strong>${title}</strong><small>${description}</small></div><label class="switch"><input type="checkbox" data-setting="${key}"${settings[key] ? " checked" : ""}><span></span></label></div>`;
-    return `${pageHeading("Settings", "Set your workspace preferences and notification defaults.")}<div class="settings-layout"><section class="panel"><div class="settings-section"><h2>Notifications</h2><p>Choose which operational updates appear in your workspace.</p>${toggle("orderUpdates", "Order updates", "Show order updates in the local notification list.")}${toggle("stockAlerts", "Inventory alerts", "Show low-stock alerts in the local notification list.")}${toggle("weeklyDigest", "Weekly activity digest", "Preference only; no email or scheduled delivery is configured.")}</div><div class="settings-section"><h2>Display preferences</h2><p>Adjust how information is presented on this device.</p>${toggle("compactTables", "Compact tables", "Use tighter rows when reviewing long lists.")}</div><div class="settings-section"><h2>Security</h2><p>Change your password for this browser's local account.</p><form id="password-form" class="profile-fields" style="padding:0"><div class="field-group"><label for="current-password">Current password</label><input id="current-password" name="currentPassword" type="password" autocomplete="current-password" placeholder="Current password" required></div><div class="field-group"><label for="new-password">New password</label><input id="new-password" name="newPassword" type="password" autocomplete="new-password" minlength="8" placeholder="At least 8 characters" required></div><div class="field-group"><label for="confirm-new-password">Confirm new password</label><input id="confirm-new-password" name="confirmPassword" type="password" autocomplete="new-password" minlength="8" placeholder="Repeat new password" required></div><div class="field-group" style="align-content:end"><button class="button button-secondary" type="submit">Update password</button></div><p class="form-status" id="password-status" role="status" aria-live="polite"></p></form></div></section><aside><div class="integration-note"><strong>Workspace preferences</strong><p>Notification and display preferences are saved in local browser storage on this device. They are not synced to other devices.</p></div><div class="integration-note" style="margin-top:10px"><strong>Backend connection</strong><p>No backend API or endpoint contract is present in this project. Shared accounts, operational records, and synchronized preferences need the database/API contract before integration.</p></div></aside></div>`;
+    return `${pageHeading("Settings", "Set your workspace preferences and notification defaults.")}<div class="settings-layout"><section class="panel"><div class="settings-section"><h2>Notifications</h2><p>Choose which operational updates appear in your workspace.</p>${toggle("orderUpdates", "Order updates", "Show order updates in the local notification list.")}${toggle("stockAlerts", "Inventory alerts", "Show low-stock alerts in the local notification list.")}${toggle("weeklyDigest", "Weekly activity digest", "Preference only; no email or scheduled delivery is configured.")}</div><div class="settings-section"><h2>Display preferences</h2><p>Adjust how information is presented on this device.</p>${toggle("compactTables", "Compact tables", "Use tighter rows when reviewing long lists.")}</div><div class="settings-section"><h2>Security</h2><p>Change your Hope ERP account password.</p><form id="password-form" class="profile-fields" style="padding:0"><div class="field-group"><label for="current-password">Current password</label><input id="current-password" name="currentPassword" type="password" autocomplete="current-password" placeholder="Current password" required></div><div class="field-group"><label for="new-password">New password</label><input id="new-password" name="newPassword" type="password" autocomplete="new-password" minlength="8" placeholder="At least 8 characters" required></div><div class="field-group"><label for="confirm-new-password">Confirm new password</label><input id="confirm-new-password" name="confirmPassword" type="password" autocomplete="new-password" minlength="8" placeholder="Repeat new password" required></div><div class="field-group" style="align-content:end"><button class="button button-secondary" type="submit">Update password</button></div><p class="form-status" id="password-status" role="status" aria-live="polite"></p></form></div></section><aside><div class="integration-note"><strong>Workspace preferences</strong><p>Notification and display preferences are saved in local browser storage on this device. They are not synced to other devices.</p></div><div class="integration-note" style="margin-top:10px"><strong>Backend connection</strong><p>No backend API or endpoint contract is present in this project. Shared accounts, operational records, and synchronized preferences need the database/API contract before integration.</p></div></aside></div>`;
   }
 
   const renderers = { dashboard: dashboardPage, customers: customersPage, orders: ordersPage, inventory: inventoryPage, reports: reportsPage, notifications: notificationsPage, profile: profilePage, settings: settingsPage };
@@ -468,8 +469,13 @@ function startApplication() {
         trigger.setAttribute("aria-expanded", String(!menu.hidden));
       });
     } else if (action === "logout") {
-      window.sessionStorage.removeItem(SESSION_KEY);
-      window.location.replace("index.html#login");
+      button.disabled = true;
+      window.HopeERPAuth.signOut().then(() => {
+        window.location.replace("index.html#login");
+      }).catch((error) => {
+        button.disabled = false;
+        toastError(`Could not sign out: ${error.message || "the authentication service returned an error."}`);
+      });
     } else if (action === "dismiss-banner") button.closest(".demo-banner").remove();
     else if (action === "notification-tab") {
       activeNotificationTab = button.dataset.tab;
@@ -672,8 +678,8 @@ function startApplication() {
       try {
         await window.HopeERPAuth.changePassword(currentUser.email, currentPassword, newPassword);
         form.reset();
-        status.textContent = "Password updated for this browser account.";
-        toast("Password updated.");
+        status.textContent = "Password updated.";
+        toast("Password updated for your account.");
       } catch (error) {
         status.textContent = error.message || "Could not update your password.";
         status.classList.add("form-status--error");
