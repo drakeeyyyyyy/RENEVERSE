@@ -81,6 +81,7 @@ function setStatus(element, message, isError) {
 
 function setSubmitting(form, isSubmitting) {
   const button = form.querySelector('button[type="submit"]');
+  if (!button) return;
   button.disabled = isSubmitting;
   button.setAttribute("aria-busy", String(isSubmitting));
 }
@@ -186,16 +187,54 @@ function validateName() {
 async function getCurrentUser() {
   const { data, error } = await getClient().auth.getUser();
   if (error) throw error;
+  if (!data) throw new Error("The authentication service returned an invalid session response.");
   return data.user ? appUser(data.user) : null;
+}
+
+function getPermissionCodes(data) {
+  const rows = Array.isArray(data)
+    ? data
+    : data && typeof data === "object" && typeof data.permission_code === "string"
+      ? [data]
+      : null;
+  if (!rows) {
+    throw new Error("The administrator permissions response was invalid.");
+  }
+
+  return rows.map((permission) => {
+    if (typeof permission === "string") return permission;
+    if (permission && typeof permission.permission_code === "string") {
+      return permission.permission_code;
+    }
+    throw new Error("The administrator permissions response was invalid.");
+  });
 }
 
 async function hasAdminAccess() {
   const { data, error } = await getClient().rpc("get_my_permissions");
-  if (error) throw error;
-  if (!Array.isArray(data)) {
-    throw new Error("The administrator permissions response was invalid.");
+  if (error) {
+    const message = error && typeof error.message === "string" ? error.message : "";
+    const code = error && typeof error.code === "string" ? error.code : "";
+    if (
+      code === "42P01" ||
+      /(?:user_roles|role_permissions).*does not exist/i.test(message)
+    ) {
+      throw new Error(
+        "Administrator permissions could not be verified because the role tables are missing. Apply the Hope ERP roles and permissions migration; admin access remains disabled until verification succeeds."
+      );
+    }
+    if (
+      code === "PGRST202" ||
+      code === "42883" ||
+      (/get_my_permissions/i.test(message) && /(not exist|not found|schema cache|could not find)/i.test(message))
+    ) {
+      throw new Error(
+        "Administrator permissions could not be verified because public.get_my_permissions() is missing or unavailable. Apply the permissions SQL and reload the Supabase schema; admin access remains disabled until verification succeeds."
+      );
+    }
+    throw error;
   }
-  return data.some((permission) => permission.permission_code === "users.manage");
+  return getPermissionCodes(data).includes("users.manage");
 }
 
 async function signOut() {
@@ -233,6 +272,7 @@ window.HopeERPAuth = Object.freeze({
 document.querySelectorAll("[data-password-target]").forEach((button) => {
   button.addEventListener("click", () => {
     const input = document.getElementById(button.dataset.passwordTarget);
+    if (!input) return;
     const shouldShow = input.type === "password";
     input.type = shouldShow ? "text" : "password";
     button.textContent = shouldShow ? "HIDE" : "SHOW";
@@ -264,6 +304,9 @@ if (loginForm && createForm) {
     try {
       const { data, error } = await getClient().auth.signInWithPassword({ email, password });
       if (error) throw error;
+      if (!data || !data.user) {
+        throw new Error("The authentication service did not return a user account.");
+      }
       appUser(data.user);
       if (adminLoginMode) {
         if (!await hasAdminAccess()) {
@@ -275,7 +318,19 @@ if (loginForm && createForm) {
       loginForm.elements.password.value = "";
       window.location.assign(adminLoginMode ? "app.html#admin" : "app.html");
     } catch (error) {
-      setStatus(loginStatus, getErrorMessage(error, "Sign-in failed. Please try again."), true);
+      const message = error && typeof error.message === "string" ? error.message : "";
+      const code = error && typeof error.code === "string" ? error.code : "";
+      let userMessage;
+      if (/invalid login credentials|invalid_credentials/i.test(`${message} ${code}`)) {
+        userMessage = adminLoginMode
+          ? "Email or password is incorrect. Admin sign-in uses a registered account; there is no default admin login. Check that the account exists in this Supabase project, or use Forgot password to reset it."
+          : "Email or password is incorrect. Check the email, create an account if you have not registered, or use Forgot password to reset an existing account.";
+      } else if (/email not confirmed|email_not_confirmed/i.test(`${message} ${code}`)) {
+        userMessage = "This account's email is not confirmed. Follow the confirmation email (check spam) or confirm the user in Supabase Authentication > Users. For local testing, Confirm email can be disabled before registering a test account.";
+      } else {
+        userMessage = getErrorMessage(error, "Sign-in failed. Please try again.");
+      }
+      setStatus(loginStatus, userMessage, true);
     } finally {
       setSubmitting(loginForm, false);
     }
@@ -297,6 +352,9 @@ if (loginForm && createForm) {
         options: { data: { full_name: createName.value.trim() } }
       });
       if (error) throw error;
+      if (!data || !data.user) {
+        throw new Error("The authentication service did not return an account.");
+      }
 
       createForm.reset();
       if (data.session && data.user) {
@@ -305,7 +363,7 @@ if (loginForm && createForm) {
       } else {
         setStatus(
           createStatus,
-          "Your account was created. Check your email to confirm it before signing in.",
+          "If a new account was created, check your email to confirm it. If you already have an account, sign in or use Forgot password to reset it.",
           false
         );
       }
@@ -316,72 +374,76 @@ if (loginForm && createForm) {
     }
   });
 
-  forgotForm.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const email = forgotForm.elements.email.value.trim().toLowerCase();
-    setSubmitting(forgotForm, true);
-    setStatus(forgotStatus, "Sending a password reset link…", false);
+  if (forgotForm) {
+    forgotForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const email = forgotForm.elements.email.value.trim().toLowerCase();
+      setSubmitting(forgotForm, true);
+      setStatus(forgotStatus, "Sending a password reset link…", false);
 
-    try {
-      const redirectTo = new URL("index.html", window.location.href).toString();
-      const { error } = await getClient().auth.resetPasswordForEmail(email, { redirectTo });
-      if (error) throw error;
-      setStatus(
-        forgotStatus,
-        "If an account exists for that email, a password reset link has been sent.",
-        false
-      );
-    } catch (error) {
-      setStatus(forgotStatus, getErrorMessage(error, "Could not send a password reset link."), true);
-    } finally {
-      setSubmitting(forgotForm, false);
-    }
-  });
-
-  resetForm.addEventListener("input", () => {
-    const password = resetForm.elements.password.value;
-    const confirmation = resetForm.elements.confirmPassword;
-    confirmation.setCustomValidity(
-      confirmation.value && confirmation.value !== password ? "Passwords do not match." : ""
-    );
-  });
-  resetForm.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const password = resetForm.elements.password.value;
-    const confirmation = resetForm.elements.confirmPassword;
-    confirmation.setCustomValidity(
-      confirmation.value === password ? "" : "Passwords do not match."
-    );
-    if (!resetForm.reportValidity()) return;
-
-    setSubmitting(resetForm, true);
-    setStatus(resetStatus, "Updating your password…", false);
-    try {
-      const client = getClient();
-      const { data: sessionData, error: sessionError } = await client.auth.getSession();
-      if (sessionError) throw sessionError;
-      if (!sessionData.session) {
-        throw new Error("This password reset link is invalid or expired. Request a new link.");
+      try {
+        const redirectTo = new URL("index.html", window.location.href).toString();
+        const { error } = await getClient().auth.resetPasswordForEmail(email, { redirectTo });
+        if (error) throw error;
+        setStatus(
+          forgotStatus,
+          "If an account exists for that email, a password reset link has been sent.",
+          false
+        );
+      } catch (error) {
+        setStatus(forgotStatus, getErrorMessage(error, "Could not send a password reset link."), true);
+      } finally {
+        setSubmitting(forgotForm, false);
       }
-      const { error } = await client.auth.updateUser({ password });
-      if (error) throw error;
-      resetForm.reset();
-      resetForm.hidden = true;
-      document.querySelector("#reset-success-link").hidden = false;
-      setStatus(resetStatus, "Your password has been updated.", false);
-    } catch (error) {
-      setStatus(resetStatus, getErrorMessage(error, "Could not update your password."), true);
-    } finally {
-      setSubmitting(resetForm, false);
-    }
-  });
+    });
+  }
+
+  if (resetForm) {
+    resetForm.addEventListener("input", () => {
+      const password = resetForm.elements.password.value;
+      const confirmation = resetForm.elements.confirmPassword;
+      confirmation.setCustomValidity(
+        confirmation.value && confirmation.value !== password ? "Passwords do not match." : ""
+      );
+    });
+    resetForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const password = resetForm.elements.password.value;
+      const confirmation = resetForm.elements.confirmPassword;
+      confirmation.setCustomValidity(
+        confirmation.value === password ? "" : "Passwords do not match."
+      );
+      if (!resetForm.reportValidity()) return;
+
+      setSubmitting(resetForm, true);
+      setStatus(resetStatus, "Updating your password…", false);
+      try {
+        const client = getClient();
+        const { data: sessionData, error: sessionError } = await client.auth.getSession();
+        if (sessionError) throw sessionError;
+        if (!sessionData || !sessionData.session) {
+          throw new Error("This password reset link is invalid or expired. Request a new link.");
+        }
+        const { error } = await client.auth.updateUser({ password });
+        if (error) throw error;
+        resetForm.reset();
+        resetForm.hidden = true;
+        document.querySelector("#reset-success-link").hidden = false;
+        setStatus(resetStatus, "Your password has been updated.", false);
+      } catch (error) {
+        setStatus(resetStatus, getErrorMessage(error, "Could not update your password."), true);
+      } finally {
+        setSubmitting(resetForm, false);
+      }
+    });
+  }
 
   showPanel(getPanelFromLocation(), false);
   const callbackError = new URLSearchParams(window.location.hash.slice(1)).get("error_description")
     || new URLSearchParams(window.location.search).get("error_description");
-  if (callbackError) {
+  if (callbackError && resetStatus) {
     setStatus(resetStatus, callbackError, true);
-  } else if (getPanelFromLocation() === "reset") {
+  } else if (resetForm && getPanelFromLocation() === "reset") {
     try {
       const client = getClient();
       client.auth.onAuthStateChange((event) => {
@@ -389,7 +451,7 @@ if (loginForm && createForm) {
       });
       client.auth.getSession().then(({ data, error }) => {
         if (error) throw error;
-        if (!data.session) {
+        if (!data || !data.session) {
           throw new Error("This password reset link is invalid or expired. Request a new link.");
         }
       }).catch((error) => {
@@ -401,7 +463,7 @@ if (loginForm && createForm) {
   }
 
   const authError = new URLSearchParams(window.location.search).get("authError");
-  if (authError) setStatus(loginStatus, authError, true);
+  if (authError && loginStatus) setStatus(loginStatus, authError, true);
   window.addEventListener("hashchange", () => {
     showPanel(getPanelFromLocation(), false);
   });

@@ -375,7 +375,7 @@ function startApplication(currentUser, isAdmin, adminAccessError) {
     const lowStockItems = inventory.filter((item) => item.stock < item.threshold);
     const activeCustomers = customers.filter((customer) => customer.status === "Active");
     const unreadCount = notifications.filter(isNotificationEnabled).filter((notification) => notification.unread).length;
-    return `${demoBanner("The operational records below are this browser's local sample data. Admin actions are limited to the existing sample workflows.")}${pageHeading("Admin dashboard", "Review access status and operational records for this browser.", `<button class="button button-secondary" type="button" data-action="go-page" data-page="dashboard">Main dashboard</button><button class="button button-danger" type="button" data-action="logout">Sign out</button>`)}
+    return `${demoBanner("The operational records below are this browser's local sample data. Admin actions are limited to the existing sample workflows.")}${pageHeading("Admin dashboard", "Review access status and operational records for this browser.", `<button class="button button-primary" type="button" data-action="create-admin-account">Create Admin Account</button><button class="button button-secondary" type="button" data-action="go-page" data-page="dashboard">Main dashboard</button><button class="button button-danger" type="button" data-action="logout">Sign out</button>`)}
       <section class="stats-grid" aria-label="Administration summary">
         <article class="stat-card"><div class="stat-top"><span>Admin access</span><span class="stat-icon">${icon("settings")}</span></div><div class="stat-value">Verified</div><div class="stat-foot">Permission checked against Supabase</div></article>
         <article class="stat-card"><div class="stat-top"><span>Active customers</span><span class="stat-icon stat-icon--blue">${icon("users")}</span></div><div class="stat-value">${activeCustomers.length}</div><div class="stat-foot">Of ${customers.length} local records</div></article>
@@ -474,6 +474,55 @@ function startApplication(currentUser, isAdmin, adminAccessError) {
     dialogContent.querySelector("form").innerHTML = `<input type="hidden" name="sku" value="${escapeHTML(item.sku)}"><div class="field-group"><label for="stock-count">Units on hand</label><input id="stock-count" name="stock" type="number" min="0" value="${item.stock}" required></div><div class="form-actions"><button class="button button-secondary" type="button" data-action="close-dialog">Cancel</button><button class="button button-primary" type="submit">Save sample count</button></div>`;
   }
 
+  function openAdminAccountDialog() {
+    if (!isAdmin) {
+      toastError("Administrator access is required to create an admin account.");
+      return;
+    }
+    openDialog(
+      "Create Admin Account",
+      "Enter the email of an existing, email-confirmed Hope ERP account. New users must first sign up through the standard account form. This action grants the administrator role; it does not create or set a password.",
+      "admin-account"
+    );
+    dialogContent.querySelector("form").innerHTML = `<div class="field-group"><label for="admin-account-email">Registered account email</label><input id="admin-account-email" name="email" type="email" autocomplete="email" placeholder="admin@company.com" required></div><p class="form-status" id="admin-account-status" role="status" aria-live="polite"></p><div class="form-actions"><button class="button button-secondary" type="button" data-action="close-dialog">Cancel</button><button class="button button-primary" type="submit">Grant admin access</button></div>`;
+  }
+
+  async function grantAdminAccount(form, email) {
+    const submitButton = form.querySelector('button[type="submit"]');
+    const status = form.querySelector("#admin-account-status");
+    if (!submitButton || !status) {
+      toastError("The administrator account form could not be loaded.");
+      return;
+    }
+    if (!form.reportValidity()) return;
+
+    submitButton.disabled = true;
+    submitButton.setAttribute("aria-busy", "true");
+    status.textContent = "Checking the account and granting administrator access…";
+    status.classList.remove("form-status--error");
+    try {
+      const { data, error } = await window.hopeSupabase.getClient().rpc(
+        "grant_admin_role_by_email",
+        { target_email: email }
+      );
+      if (error) throw error;
+      if (typeof data !== "boolean") {
+        throw new Error("The administrator access response was invalid.");
+      }
+      dialog.close();
+      toast(data ? `Administrator access granted to ${email}.` : `${email} already has administrator access.`);
+    } catch (error) {
+      status.textContent = window.HopeERPAuth.getErrorMessage(
+        error,
+        "Could not grant administrator access."
+      );
+      status.classList.add("form-status--error");
+    } finally {
+      submitButton.disabled = false;
+      submitButton.setAttribute("aria-busy", "false");
+    }
+  }
+
   function exportCSV(filename, rows) {
     const csv = rows.map((row) => row.map((value) => {
       const text = String(value);
@@ -509,6 +558,7 @@ function startApplication(currentUser, isAdmin, adminAccessError) {
     else if (action === "new-customer") openCustomerDialog();
     else if (action === "new-order") openOrderDialog();
     else if (action === "adjust-stock") openStockDialog(button.dataset.sku);
+    else if (action === "create-admin-account") openAdminAccountDialog();
     else if (action === "close-dialog") dialog.close();
     else if (action === "toggle-profile-menu" || action === "user-menu") {
       const menu = document.querySelector("#profile-menu");
@@ -621,7 +671,10 @@ function startApplication(currentUser, isAdmin, adminAccessError) {
     if (!form) return;
     event.preventDefault();
     const values = new FormData(form);
-    if (form.dataset.dialogForm === "customer") {
+    if (form.dataset.dialogForm === "admin-account") {
+      grantAdminAccount(form, String(values.get("email") || "").trim().toLowerCase());
+      return;
+    } else if (form.dataset.dialogForm === "customer") {
       const name = String(values.get("name") || "").trim();
       const contact = String(values.get("contact") || "").trim();
       const email = String(values.get("email") || "").trim().toLowerCase();
@@ -698,7 +751,7 @@ function startApplication(currentUser, isAdmin, adminAccessError) {
       Object.assign(profile, updatedProfile);
       currentUser.name = profile.name;
       try {
-        window.sessionStorage.setItem(SESSION_KEY, JSON.stringify(currentUser));
+        window.sessionStorage.setItem(window.HopeERPAuth.sessionKey, JSON.stringify(currentUser));
       } catch (error) {
         toastError(`Profile saved, but the session name could not be updated: ${error.message || "session storage is unavailable."}`);
       }
