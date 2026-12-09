@@ -52,6 +52,7 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 .nav-caption { margin: 0 0 8px 10px; color: #a0a9a4; font-size: 9px; font-weight: 700; letter-spacing: 1.2px; }
 .nav-caption--spaced { margin-top: 25px; }
 .nav-link { position: relative; display: flex; min-height: 39px; align-items: center; gap: 12px; border-radius: 6px; padding: 0 10px; color: #687470; font-size: 12px; font-weight: 600; transition: background .16s ease, color .16s ease; }
+.nav-link[hidden] { display: none; }
 .nav-link svg { width: 17px; height: 17px; color: #87918c; }
 .nav-link:hover { background: #f6f8f6; color: var(--ink); }
 .nav-link.is-active { background: #edf5ef; color: var(--forest-dark); }

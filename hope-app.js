@@ -8,7 +8,10 @@ const NOTIFICATIONS_KEY = "hopeERPNotifications";
 window.HopeERPAuth.getCurrentUser().then((user) => {
   if (!user) throw new Error("Your session has expired. Please sign in again.");
   window.sessionStorage.setItem(window.HopeERPAuth.sessionKey, JSON.stringify(user));
-  startApplication(user);
+  return window.HopeERPAuth.hasAdminAccess().then(
+    (isAdmin) => startApplication(user, isAdmin, null),
+    (error) => startApplication(user, false, error)
+  );
 }).catch((error) => {
   const message = window.HopeERPAuth.getErrorMessage(
     error,
@@ -23,7 +26,7 @@ window.HopeERPAuth.getCurrentUser().then((user) => {
   window.location.replace(`index.html?authError=${encodeURIComponent(message)}#login`);
 });
 
-function startApplication(currentUser) {
+function startApplication(currentUser, isAdmin, adminAccessError) {
   const pageHost = document.querySelector("#page-host");
   const appFrame = document.querySelector(".app-frame");
   const searchInput = document.querySelector("#global-search");
@@ -93,7 +96,8 @@ function startApplication(currentUser) {
 
   const titles = {
     dashboard: "Overview", customers: "Customers", orders: "Orders", inventory: "Inventory",
-    reports: "Reports", notifications: "Notifications", profile: "My profile", settings: "Settings"
+    reports: "Reports", notifications: "Notifications", profile: "My profile", settings: "Settings",
+    admin: "Admin dashboard"
   };
 
   function escapeHTML(value) {
@@ -366,10 +370,50 @@ function startApplication(currentUser) {
     return `${pageHeading("Settings", "Set your workspace preferences and notification defaults.")}<div class="settings-layout"><section class="panel"><div class="settings-section"><h2>Notifications</h2><p>Choose which operational updates appear in your workspace.</p>${toggle("orderUpdates", "Order updates", "Show order updates in the local notification list.")}${toggle("stockAlerts", "Inventory alerts", "Show low-stock alerts in the local notification list.")}${toggle("weeklyDigest", "Weekly activity digest", "Preference only; no email or scheduled delivery is configured.")}</div><div class="settings-section"><h2>Display preferences</h2><p>Adjust how information is presented on this device.</p>${toggle("compactTables", "Compact tables", "Use tighter rows when reviewing long lists.")}</div><div class="settings-section"><h2>Security</h2><p>Change your Hope ERP account password.</p><form id="password-form" class="profile-fields" style="padding:0"><div class="field-group"><label for="current-password">Current password</label><input id="current-password" name="currentPassword" type="password" autocomplete="current-password" placeholder="Current password" required></div><div class="field-group"><label for="new-password">New password</label><input id="new-password" name="newPassword" type="password" autocomplete="new-password" minlength="8" placeholder="At least 8 characters" required></div><div class="field-group"><label for="confirm-new-password">Confirm new password</label><input id="confirm-new-password" name="confirmPassword" type="password" autocomplete="new-password" minlength="8" placeholder="Repeat new password" required></div><div class="field-group" style="align-content:end"><button class="button button-secondary" type="submit">Update password</button></div><p class="form-status" id="password-status" role="status" aria-live="polite"></p></form></div></section><aside><div class="integration-note"><strong>Workspace preferences</strong><p>Notification and display preferences are saved in local browser storage on this device. They are not synced to other devices.</p></div><div class="integration-note" style="margin-top:10px"><strong>Backend connection</strong><p>No backend API or endpoint contract is present in this project. Shared accounts, operational records, and synchronized preferences need the database/API contract before integration.</p></div></aside></div>`;
   }
 
-  const renderers = { dashboard: dashboardPage, customers: customersPage, orders: ordersPage, inventory: inventoryPage, reports: reportsPage, notifications: notificationsPage, profile: profilePage, settings: settingsPage };
+  function adminDashboardPage() {
+    const openOrders = orders.filter((order) => ["Pending", "Processing"].includes(order.status));
+    const lowStockItems = inventory.filter((item) => item.stock < item.threshold);
+    const activeCustomers = customers.filter((customer) => customer.status === "Active");
+    const unreadCount = notifications.filter(isNotificationEnabled).filter((notification) => notification.unread).length;
+    return `${demoBanner("The operational records below are this browser's local sample data. Admin actions are limited to the existing sample workflows.")}${pageHeading("Admin dashboard", "Review access status and operational records for this browser.", `<button class="button button-secondary" type="button" data-action="go-page" data-page="dashboard">Main dashboard</button><button class="button button-danger" type="button" data-action="logout">Sign out</button>`)}
+      <section class="stats-grid" aria-label="Administration summary">
+        <article class="stat-card"><div class="stat-top"><span>Admin access</span><span class="stat-icon">${icon("settings")}</span></div><div class="stat-value">Verified</div><div class="stat-foot">Permission checked against Supabase</div></article>
+        <article class="stat-card"><div class="stat-top"><span>Active customers</span><span class="stat-icon stat-icon--blue">${icon("users")}</span></div><div class="stat-value">${activeCustomers.length}</div><div class="stat-foot">Of ${customers.length} local records</div></article>
+        <article class="stat-card"><div class="stat-top"><span>Open orders</span><span class="stat-icon stat-icon--coral">${icon("bag")}</span></div><div class="stat-value">${openOrders.length}</div><div class="stat-foot">Pending or processing</div></article>
+        <article class="stat-card"><div class="stat-top"><span>Low-stock items</span><span class="stat-icon stat-icon--amber">${icon("box")}</span></div><div class="stat-value">${lowStockItems.length}</div><div class="stat-foot">${unreadCount} unread operational alerts</div></article>
+      </section>
+      <div class="page-toolbar"><div class="toolbar-start">${pageTableSearch("Search orders or inventory...")}${filterSelect(["All statuses", "Pending", "Processing", "Shipped", "Delivered", "Cancelled", "Low", "Healthy"])}</div></div>
+      <div class="dashboard-grid"><div class="dashboard-column">
+        <section class="panel"><header class="panel-header"><div><h2 class="panel-title">Orders</h2><p class="panel-subtitle">Filter the sample records by order status</p></div><button class="panel-link" type="button" data-action="go-page" data-page="orders">Open orders view &rarr;</button></header>${ordersTable(orders)}<div class="table-meta"><span>${orders.length} local sample records</span><span>No shared order service is connected</span></div></section>
+        <section class="panel"><header class="panel-header"><div><h2 class="panel-title">Inventory status</h2><p class="panel-subtitle">Filter by Low or Healthy stock</p></div><button class="panel-link" type="button" data-action="go-page" data-page="inventory">Open inventory view &rarr;</button></header>${inventoryTable(inventory)}<div class="table-meta"><span>${inventory.length} local sample SKUs</span><span>Adjustments remain in this browser</span></div></section>
+      </div><aside class="dashboard-column dashboard-column--side">
+        <section class="panel"><header class="panel-header"><h2 class="panel-title">Access and system status</h2></header><div class="account-details">
+          <div class="detail-line"><span>Authentication session</span>${badge("Verified")}</div>
+          <div class="detail-line"><span>Admin permission</span>${badge("Granted")}</div>
+          <div class="detail-line"><span>Signed in as</span><strong>${escapeHTML(currentUser.email)}</strong></div>
+          <div class="detail-line"><span>Operational data</span><strong>Local sample only</strong></div>
+        </div><div class="panel-body"><p class="panel-subtitle">This project has no user-directory or shared ERP data endpoint. User management is intentionally unavailable here.</p></div></section>
+        <section class="panel"><header class="panel-header"><h2 class="panel-title">Quick navigation</h2></header><div class="panel-body"><div class="quick-actions">
+          <button class="quick-action" type="button" data-action="go-page" data-page="dashboard"><span class="quick-action-icon">${icon("grid")}</span><span class="quick-action-copy"><strong>Main dashboard</strong><small>Return to workspace</small></span></button>
+          <button class="quick-action" type="button" data-action="go-page" data-page="customers"><span class="quick-action-icon">${icon("users")}</span><span class="quick-action-copy"><strong>Customers</strong><small>Review local records</small></span></button>
+          <button class="quick-action" type="button" data-action="go-page" data-page="orders"><span class="quick-action-icon quick-action-icon--coral">${icon("bag")}</span><span class="quick-action-copy"><strong>Orders</strong><small>Review order status</small></span></button>
+          <button class="quick-action" type="button" data-action="go-page" data-page="inventory"><span class="quick-action-icon">${icon("box")}</span><span class="quick-action-copy"><strong>Inventory</strong><small>Review stock levels</small></span></button>
+        </div></div></section>
+      </aside></div>`;
+  }
+
+  const renderers = { dashboard: dashboardPage, customers: customersPage, orders: ordersPage, inventory: inventoryPage, reports: reportsPage, notifications: notificationsPage, profile: profilePage, settings: settingsPage, admin: adminDashboardPage };
 
   function render() {
-    const nextPage = window.location.hash.slice(1).split("?")[0] || "dashboard";
+    let nextPage = window.location.hash.slice(1).split("?")[0] || "dashboard";
+    if (nextPage === "admin" && !isAdmin) {
+      nextPage = "dashboard";
+      window.history.replaceState(null, "", "#dashboard");
+      toastError(adminAccessError
+        ? `Could not verify administrator access: ${window.HopeERPAuth.getErrorMessage(adminAccessError, "permission check failed.")}`
+        : "Administrator access is required to open this page.");
+      adminAccessError = null;
+    }
     const resolvedPage = renderers[nextPage] ? nextPage : "dashboard";
     if (resolvedPage !== nextPage) window.history.replaceState(null, "", "#dashboard");
     if (resolvedPage !== pageName) {
@@ -379,6 +423,7 @@ function startApplication(currentUser) {
     pageName = resolvedPage;
     document.title = `${titles[pageName]} | Hope ERP`;
     document.querySelector("#topbar-title").textContent = titles[pageName];
+    document.querySelector('[data-page-link="admin"]').hidden = !isAdmin;
     document.querySelectorAll("[data-page-link]").forEach((link) => {
       const active = link.dataset.pageLink === pageName;
       link.classList.toggle("is-active", active);

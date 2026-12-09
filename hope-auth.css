@@ -385,6 +385,17 @@ button {
   font-size: 13px;
 }
 
+.label-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.label-row .text-button {
+  margin-bottom: 8px;
+  font-size: 10px;
+}
+
 .back-button {
   margin: 0 0 18px;
   border: 0;

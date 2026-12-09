@@ -1,20 +1,27 @@
 "use strict";
 
-const SUPABASE_URL = "https://your-actual-project-ref.supabase.co";
-const SUPABASE_PUBLISHABLE_KEY = "your-actual-publishable-or-anon-key";
+const SUPABASE_URL = "https://zwhntonmkyejfveockjp.supabase.co";
+const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_K88zWGaXntIpeIYlxK1Iaw_7xzIYQYT";
 const APP_SESSION_KEY = "hopeERPUser";
 
 const loginPanel = document.querySelector("#login-panel");
 const createPanel = document.querySelector("#create-panel");
+const forgotPanel = document.querySelector("#forgot-panel");
+const resetPanel = document.querySelector("#reset-panel");
 const loginForm = document.querySelector("#login-form");
 const createForm = document.querySelector("#create-form");
+const forgotForm = document.querySelector("#forgot-form");
+const resetForm = document.querySelector("#reset-form");
 const createName = document.querySelector("#create-name");
 const createPassword = document.querySelector("#create-password");
 const confirmPassword = document.querySelector("#confirm-password");
 const loginStatus = document.querySelector("#login-status");
 const createStatus = document.querySelector("#create-status");
+const forgotStatus = document.querySelector("#forgot-status");
+const resetStatus = document.querySelector("#reset-status");
 
 let supabaseClient;
+let adminLoginMode = false;
 
 function isPlaceholder(value) {
   return !value || [
@@ -92,21 +99,76 @@ function appUser(user) {
   };
 }
 
-function showPanel(panelName, updateLocation) {
-  if (!loginPanel || !createPanel) return;
-  const showCreate = panelName === "create";
-  loginPanel.hidden = showCreate;
-  createPanel.hidden = !showCreate;
-  document.title = showCreate ? "Create account | Hope ERP" : "Sign in | Hope ERP";
+function setLoginMode(isAdminMode) {
+  adminLoginMode = isAdminMode;
+  document.querySelector("#login-title").textContent = isAdminMode ? "Administrator sign in" : "Welcome back";
+  document.querySelector("#login-description").textContent = isAdminMode
+    ? "Sign in with an account that has administrator access."
+    : "Sign in to pick up where you left off.";
+  document.querySelector("#login-submit-label").textContent = isAdminMode ? "Admin sign in" : "Sign in";
+  document.querySelector("#admin-login-prompt").hidden = isAdminMode;
+  document.querySelector("#standard-login-prompt").hidden = !isAdminMode;
+}
 
-  setStatus(loginStatus, "", false);
-  setStatus(createStatus, "", false);
+function showPanel(panelName, updateLocation) {
+  if (!loginPanel || !createPanel || !forgotPanel || !resetPanel) return;
+  const isAdminMode = panelName === "admin-login";
+  const activePanel = isAdminMode ? "login" : panelName;
+  const panels = {
+    login: loginPanel,
+    create: createPanel,
+    forgot: forgotPanel,
+    reset: resetPanel
+  };
+  if (!panels[activePanel]) return;
+
+  Object.keys(panels).forEach((name) => {
+    panels[name].hidden = name !== activePanel;
+  });
+  resetForm.hidden = false;
+  document.querySelector("#reset-success-link").hidden = true;
+  setLoginMode(isAdminMode);
+  document.title = activePanel === "create"
+    ? "Create account | Hope ERP"
+    : activePanel === "reset"
+      ? "Set new password | Hope ERP"
+      : activePanel === "forgot"
+        ? "Reset password | Hope ERP"
+        : isAdminMode
+          ? "Admin sign in | Hope ERP"
+          : "Sign in | Hope ERP";
+
+  [loginStatus, createStatus, forgotStatus, resetStatus].forEach((status) => setStatus(status, "", false));
 
   if (updateLocation) {
-    window.history.replaceState(null, "", showCreate ? "#create" : "#login");
+    const hashes = {
+      login: isAdminMode ? "#admin-login" : "#login",
+      create: "#create",
+      forgot: "#forgot-password",
+      reset: "#reset-password"
+    };
+    window.history.replaceState(null, "", hashes[activePanel]);
   }
 
-  (showCreate ? createName : document.querySelector("#login-email")).focus();
+  const focusTargets = {
+    login: "#login-email",
+    create: "#create-name",
+    forgot: "#forgot-email",
+    reset: "#new-password"
+  };
+  document.querySelector(focusTargets[activePanel]).focus();
+}
+
+function getPanelFromLocation() {
+  const hashParams = new URLSearchParams(window.location.hash.slice(1));
+  const queryParams = new URLSearchParams(window.location.search);
+  if (hashParams.get("type") === "recovery" || queryParams.get("type") === "recovery") return "reset";
+  if (hashParams.has("error_code") || queryParams.has("error_code")) return "reset";
+  if (window.location.hash === "#admin-login") return "admin-login";
+  if (window.location.hash === "#create") return "create";
+  if (window.location.hash === "#forgot-password") return "forgot";
+  if (window.location.hash === "#reset-password") return "reset";
+  return "login";
 }
 
 function validatePasswordMatch() {
@@ -125,6 +187,15 @@ async function getCurrentUser() {
   const { data, error } = await getClient().auth.getUser();
   if (error) throw error;
   return data.user ? appUser(data.user) : null;
+}
+
+async function hasAdminAccess() {
+  const { data, error } = await getClient().rpc("get_my_permissions");
+  if (error) throw error;
+  if (!Array.isArray(data)) {
+    throw new Error("The administrator permissions response was invalid.");
+  }
+  return data.some((permission) => permission.permission_code === "users.manage");
 }
 
 async function signOut() {
@@ -151,6 +222,7 @@ async function changePassword(email, currentPassword, newPassword) {
 window.hopeSupabase = Object.freeze({ getClient });
 window.HopeERPAuth = Object.freeze({
   getCurrentUser,
+  hasAdminAccess,
   getErrorMessage,
   signOut,
   changePassword,
@@ -171,7 +243,10 @@ document.querySelectorAll("[data-password-target]").forEach((button) => {
 
 if (loginForm && createForm) {
   document.querySelectorAll("[data-view]").forEach((button) => {
-    button.addEventListener("click", () => showPanel(button.dataset.view, true));
+    button.addEventListener("click", () => {
+      const view = button.dataset.view;
+      showPanel(view === "forgot-password" ? "forgot" : view === "reset-password" ? "reset" : view, true);
+    });
   });
 
   createName.addEventListener("input", validateName);
@@ -190,8 +265,15 @@ if (loginForm && createForm) {
       const { data, error } = await getClient().auth.signInWithPassword({ email, password });
       if (error) throw error;
       appUser(data.user);
+      if (adminLoginMode) {
+        if (!await hasAdminAccess()) {
+          const { error: signOutError } = await getClient().auth.signOut({ scope: "local" });
+          if (signOutError) throw signOutError;
+          throw new Error("This account does not have administrator access.");
+        }
+      }
       loginForm.elements.password.value = "";
-      window.location.assign("app.html");
+      window.location.assign(adminLoginMode ? "app.html#admin" : "app.html");
     } catch (error) {
       setStatus(loginStatus, getErrorMessage(error, "Sign-in failed. Please try again."), true);
     } finally {
@@ -234,10 +316,93 @@ if (loginForm && createForm) {
     }
   });
 
-  showPanel(window.location.hash === "#create" ? "create" : "login", false);
+  forgotForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const email = forgotForm.elements.email.value.trim().toLowerCase();
+    setSubmitting(forgotForm, true);
+    setStatus(forgotStatus, "Sending a password reset link…", false);
+
+    try {
+      const redirectTo = new URL("index.html", window.location.href).toString();
+      const { error } = await getClient().auth.resetPasswordForEmail(email, { redirectTo });
+      if (error) throw error;
+      setStatus(
+        forgotStatus,
+        "If an account exists for that email, a password reset link has been sent.",
+        false
+      );
+    } catch (error) {
+      setStatus(forgotStatus, getErrorMessage(error, "Could not send a password reset link."), true);
+    } finally {
+      setSubmitting(forgotForm, false);
+    }
+  });
+
+  resetForm.addEventListener("input", () => {
+    const password = resetForm.elements.password.value;
+    const confirmation = resetForm.elements.confirmPassword;
+    confirmation.setCustomValidity(
+      confirmation.value && confirmation.value !== password ? "Passwords do not match." : ""
+    );
+  });
+  resetForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const password = resetForm.elements.password.value;
+    const confirmation = resetForm.elements.confirmPassword;
+    confirmation.setCustomValidity(
+      confirmation.value === password ? "" : "Passwords do not match."
+    );
+    if (!resetForm.reportValidity()) return;
+
+    setSubmitting(resetForm, true);
+    setStatus(resetStatus, "Updating your password…", false);
+    try {
+      const client = getClient();
+      const { data: sessionData, error: sessionError } = await client.auth.getSession();
+      if (sessionError) throw sessionError;
+      if (!sessionData.session) {
+        throw new Error("This password reset link is invalid or expired. Request a new link.");
+      }
+      const { error } = await client.auth.updateUser({ password });
+      if (error) throw error;
+      resetForm.reset();
+      resetForm.hidden = true;
+      document.querySelector("#reset-success-link").hidden = false;
+      setStatus(resetStatus, "Your password has been updated.", false);
+    } catch (error) {
+      setStatus(resetStatus, getErrorMessage(error, "Could not update your password."), true);
+    } finally {
+      setSubmitting(resetForm, false);
+    }
+  });
+
+  showPanel(getPanelFromLocation(), false);
+  const callbackError = new URLSearchParams(window.location.hash.slice(1)).get("error_description")
+    || new URLSearchParams(window.location.search).get("error_description");
+  if (callbackError) {
+    setStatus(resetStatus, callbackError, true);
+  } else if (getPanelFromLocation() === "reset") {
+    try {
+      const client = getClient();
+      client.auth.onAuthStateChange((event) => {
+        if (event === "PASSWORD_RECOVERY") showPanel("reset", false);
+      });
+      client.auth.getSession().then(({ data, error }) => {
+        if (error) throw error;
+        if (!data.session) {
+          throw new Error("This password reset link is invalid or expired. Request a new link.");
+        }
+      }).catch((error) => {
+        setStatus(resetStatus, getErrorMessage(error, "Could not verify the password reset link."), true);
+      });
+    } catch (error) {
+      setStatus(resetStatus, getErrorMessage(error, "Could not verify the password reset link."), true);
+    }
+  }
+
   const authError = new URLSearchParams(window.location.search).get("authError");
   if (authError) setStatus(loginStatus, authError, true);
   window.addEventListener("hashchange", () => {
-    showPanel(window.location.hash === "#create" ? "create" : "login", false);
+    showPanel(getPanelFromLocation(), false);
   });
 }
