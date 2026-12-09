@@ -211,7 +211,13 @@ loginForm.addEventListener("submit", async (event) => {
     }
 
     setStatus(status, `Signed in successfully. Welcome, ${user.name}.`, false);
+    window.sessionStorage.setItem("hopeERPUser", JSON.stringify({
+      id: user.id,
+      name: user.name,
+      email: user.email
+    }));
     loginForm.elements.password.value = "";
+    window.location.assign("app.html");
   } catch (error) {
     setStatus(status, error.message || "Sign-in failed. Please try again.", true);
   } finally {
