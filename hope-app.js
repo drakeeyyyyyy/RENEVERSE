@@ -10,7 +10,10 @@ window.HopeERPAuth.getCurrentUser().then((user) => {
   window.sessionStorage.setItem(window.HopeERPAuth.sessionKey, JSON.stringify(user));
   startApplication(user);
 }).catch((error) => {
-  const message = error.message || "Could not verify your session. Please sign in again.";
+  const message = window.HopeERPAuth.getErrorMessage(
+    error,
+    "Could not verify your session. Please sign in again."
+  );
   try {
     window.sessionStorage.removeItem(window.HopeERPAuth.sessionKey);
   } catch (storageError) {

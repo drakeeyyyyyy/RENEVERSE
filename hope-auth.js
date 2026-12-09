@@ -1,7 +1,7 @@
 "use strict";
 
-const SUPABASE_URL = "https://YOUR_PROJECT_REF.supabase.co";
-const SUPABASE_PUBLISHABLE_KEY = "YOUR_SUPABASE_PUBLISHABLE_KEY";
+const SUPABASE_URL = "https://your-actual-project-ref.supabase.co";
+const SUPABASE_PUBLISHABLE_KEY = "your-actual-publishable-or-anon-key";
 const APP_SESSION_KEY = "hopeERPUser";
 
 const loginPanel = document.querySelector("#login-panel");
@@ -16,23 +16,54 @@ const createStatus = document.querySelector("#create-status");
 
 let supabaseClient;
 
+function isPlaceholder(value) {
+  return !value || [
+    /your[-_ ]?(?:actual[-_ ]?)?(?:project[-_ ]?ref|supabase|publishable|anon)/i,
+    /publishable[-_ ]?or[-_ ]?anon[-_ ]?key/i,
+    /replace[-_ ]?me|placeholder|<[^>]+>/i
+  ].some((pattern) => pattern.test(value));
+}
+
 function getClient() {
   if (supabaseClient) return supabaseClient;
 
   if (!window.supabase || typeof window.supabase.createClient !== "function") {
     throw new Error("The Supabase client could not load. Check your connection and reload.");
   }
-  if (
-    !SUPABASE_URL.startsWith("https://") ||
-    SUPABASE_URL.includes("YOUR_") ||
-    !SUPABASE_PUBLISHABLE_KEY ||
-    SUPABASE_PUBLISHABLE_KEY.includes("YOUR_")
-  ) {
+  const projectUrl = SUPABASE_URL.trim().replace(/\/+$/, "");
+  const publishableKey = SUPABASE_PUBLISHABLE_KEY.trim();
+  if (isPlaceholder(projectUrl) || isPlaceholder(publishableKey) || /\s/.test(publishableKey)) {
     throw new Error("Configure the Supabase project URL and publishable key in hope-auth.js.");
   }
 
-  supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+  let parsedUrl;
+  try {
+    parsedUrl = new URL(projectUrl);
+  } catch {
+    throw new Error("The Supabase project URL must be a valid HTTPS URL.");
+  }
+  if (
+    parsedUrl.protocol !== "https:" ||
+    !parsedUrl.hostname ||
+    parsedUrl.username ||
+    parsedUrl.password ||
+    parsedUrl.pathname !== "/" ||
+    parsedUrl.search ||
+    parsedUrl.hash
+  ) {
+    throw new Error("The Supabase project URL must be a valid HTTPS project URL without a path or query.");
+  }
+
+  supabaseClient = window.supabase.createClient(projectUrl, publishableKey);
   return supabaseClient;
+}
+
+function getErrorMessage(error, fallback) {
+  const message = error && typeof error.message === "string" ? error.message.trim() : "";
+  if (/failed to fetch|networkerror|network request failed|load failed/i.test(message)) {
+    return "Could not reach Supabase. Verify the project URL and publishable key belong to the same active project, and check your network, VPN, and browser extensions. If it continues, check the browser console for DNS, CORS, or blocked-request errors.";
+  }
+  return message || fallback;
 }
 
 function setStatus(element, message, isError) {
@@ -120,6 +151,7 @@ async function changePassword(email, currentPassword, newPassword) {
 window.hopeSupabase = Object.freeze({ getClient });
 window.HopeERPAuth = Object.freeze({
   getCurrentUser,
+  getErrorMessage,
   signOut,
   changePassword,
   appUser,
@@ -161,7 +193,7 @@ if (loginForm && createForm) {
       loginForm.elements.password.value = "";
       window.location.assign("app.html");
     } catch (error) {
-      setStatus(loginStatus, error.message || "Sign-in failed. Please try again.", true);
+      setStatus(loginStatus, getErrorMessage(error, "Sign-in failed. Please try again."), true);
     } finally {
       setSubmitting(loginForm, false);
     }
@@ -196,7 +228,7 @@ if (loginForm && createForm) {
         );
       }
     } catch (error) {
-      setStatus(createStatus, error.message || "Account creation failed. Please try again.", true);
+      setStatus(createStatus, getErrorMessage(error, "Account creation failed. Please try again."), true);
     } finally {
       setSubmitting(createForm, false);
     }

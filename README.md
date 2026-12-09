@@ -50,3 +50,10 @@ The migration creates the user/application tables, policies, triggers, and seede
 6. Serve this folder over localhost (for example, `python -m http.server 8000`) and open `http://localhost:8000/index.html`.
 
 The Supabase JavaScript v2 SDK is loaded by `index.html` and `app.html`; no client package manifest or custom server is needed. The account forms and protected-page session validation use Supabase Auth. Customer, order, inventory, profile, notification, and preference workflows that are labeled as sample/local remain in browser storage and are not synchronized to the database.
+
+### Authentication troubleshooting
+
+- Replace both placeholder values in `hope-auth.js` with the exact project URL and publishable key from the same Supabase project. Remove surrounding whitespace; do not use a `service_role` or other secret key.
+- In Supabase Authentication → URL Configuration, set the Site URL to the local app origin and add each origin you use (for example, `http://localhost:8000` and `http://127.0.0.1:8000`) to the allowed redirect URLs. If your server uses another port, add that exact origin too.
+- Open the site through the local HTTP server, not as a `file://` URL. For a network error, verify the project is active and check the browser's Network/Console panels for DNS, CORS, offline, VPN, or extension-blocking errors.
+- With email confirmations enabled, sign-up may ask the user to confirm their email before the first sign-in; this is expected and is not a failed account creation.
